@@ -72,8 +72,10 @@ class RetryPolicyTest extends TestCase
 
         try {
             $this->app->make(BcaManager::class)->payment($this->paymentPayload());
-            $this->fail('Expected ConnectionException');
-        } catch (ConnectionException) {
+            $this->fail('Expected BcaRequestException');
+        } catch (BcaRequestException $e) {
+            $this->assertTrue($e->outcomeUnknown);
+            $this->assertFalse($e->retryable);
         }
 
         $this->assertSame(1, $calls);
@@ -94,6 +96,10 @@ class RetryPolicyTest extends TestCase
 
         $this->assertSame('2002600', $res['responseCode']);
         $this->assertSame(2, $this->sentTo('/transfer-va/status'));
+
+        $ids = Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/transfer-va/status'))
+            ->map(fn ($pair) => $pair[0]->header('X-EXTERNAL-ID')[0])->all();
+        $this->assertCount(2, array_unique($ids), 'each attempt needs a fresh X-EXTERNAL-ID');
     }
 
     public function test_status_client_error_is_not_retried_and_maps_to_package_exception(): void

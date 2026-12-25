@@ -11,7 +11,9 @@ class BcaRequestException extends BcaException
         public readonly ?string $responseMessage = null,
         public readonly mixed $responseBody = null,
         public readonly bool $retryable = false,
-        array $context = []
+        array $context = [],
+        // True when the request may have reached BCA (timeout / connection drop): query status, do not resend.
+        public readonly bool $outcomeUnknown = false
     ) {
         parent::__construct($message, $context);
     }

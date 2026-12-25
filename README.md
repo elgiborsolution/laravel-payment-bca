@@ -113,6 +113,10 @@ All transaction calls accept an optional second argument to override headers (e.
   `paymentStatus()` are retried, and only on connection errors or HTTP 5xx (up to `retry_times` attempts).
   A failed payment is never flagged `retryable`; on a timeout or 5xx call `paymentStatus()` with the same
   `paymentRequestId` before deciding to resend.
+- A connection error or timeout raises `BcaRequestException` with `outcomeUnknown = true`: the request may
+  have reached BCA. Query `paymentStatus()`; do not resend the payment blindly.
+- SNAP requires `X-EXTERNAL-ID` to be unique per day, so every retry attempt of inquiry/status gets a
+  fresh generated `X-EXTERNAL-ID` (a caller-supplied one is used for the first attempt only).
 - Outbound calls always use `timeout` / `connect_timeout`.
 - Logs contain only path, response code/message, external id and client id — never the client secret,
   private key, access token or signatures.
@@ -130,6 +134,7 @@ All transaction calls accept an optional second argument to override headers (e.
   always `false`. Check `paymentStatus()` before resending a payment.
 - Retries for other calls now happen only on connection errors / 5xx; a final failed response is mapped to
   `BcaRequestException` (previously Laravel's `RequestException` could leak through when `retry_times` > 1).
+- Transaction timeouts now throw `BcaRequestException` (`outcomeUnknown = true`) instead of `ConnectionException`.
 
 ## Testing
 

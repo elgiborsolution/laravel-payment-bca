@@ -7,7 +7,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ### Security
 - `payment()` (payment flag) is never retried automatically, so a timeout or 5xx can no longer post the
   same payment twice; its exceptions are never flagged `retryable`.
-- Token, inquiry and payment-status calls are retried only on connection errors / HTTP 5xx.
+- Token, inquiry and payment-status calls are retried only on connection errors / HTTP 5xx, each attempt
+  with a fresh `X-EXTERNAL-ID`.
+- Connection errors/timeouts on transaction calls raise `BcaRequestException` with `outcomeUnknown = true`
+  (previously a raw `ConnectionException`).
 
 ### Fixed
 - With `retry_times` > 1 a final failed response raised Laravel's `RequestException` instead of

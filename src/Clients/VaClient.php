@@ -13,6 +13,7 @@ use ESolution\BCAPayment\Support\ExternalId;
 use ESolution\BCAPayment\Support\Http\RequestNormalizer;
 use ESolution\BCAPayment\Support\Signature\SymmetricSignature;
 use ESolution\BCAPayment\Support\ValueObjects\BcaConfig;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Log;
 
 class VaClient extends BaseClient implements BcaClientInterface
@@ -82,9 +83,28 @@ class VaClient extends BaseClient implements BcaClientInterface
 
         $headers = $this->buildHeaders($signature, $timestamp, $accessToken, $headersOverride);
 
-        $response = $this->http($headers, $idempotent)
-            ->withBody(RequestNormalizer::minifyJson($payload), 'application/json')
-            ->send(strtoupper($method), $this->absoluteUrl($relativeUrl));
+        $request = $this->http($headers, $idempotent)
+            ->withBody(RequestNormalizer::minifyJson($payload), 'application/json');
+
+        if ($idempotent) {
+            // SNAP requires X-EXTERNAL-ID unique per day, so each retry attempt gets a fresh one
+            // (the header is not part of the signature).
+            $attempt = 0;
+            $request = $request->withRequestMiddleware(function ($psr) use (&$attempt) {
+                return $attempt++ === 0 ? $psr : $psr->withHeader('X-EXTERNAL-ID', ExternalId::generateNumeric36());
+            });
+        }
+
+        try {
+            $response = $request->send(strtoupper($method), $this->absoluteUrl($relativeUrl));
+        } catch (ConnectionException $e) {
+            $this->logFailure($path, null, 'connection error', $headers['X-EXTERNAL-ID'] ?? null);
+
+            throw new BcaRequestException(
+                'BCA OpenAPI request outcome unknown (connection error/timeout). Query payment status before resending.',
+                null, null, null, null, false, ['path' => $path], outcomeUnknown: true
+            );
+        }
 
         $body = $response->json() ?? [];
         $responseCode = $body['responseCode'] ?? null;
