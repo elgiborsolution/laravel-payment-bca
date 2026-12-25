@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0] - 2026-12-25
+
+### Added
+- `status_path` config (`BCA_STATUS_PATH`): choose the Inquiry Status version BCA enabled for you, `/openapi/v1.0/transfer-va/status` (default) or `/openapi/v2.0/transfer-va/status`. Other values are rejected.
+
 ## [2.0.0] - 2026-12-25
 
 ### Security

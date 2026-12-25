@@ -16,4 +16,6 @@ return [
     'token_cache_ttl_seconds' => (int) env('BCA_TOKEN_CACHE_TTL_SECONDS', 900),
     'retry_on_codes' => array_filter(array_map('trim', explode(',', env('BCA_RETRY_ON_CODES', '5002600,5002601,5042600')))),
     'debug' => (bool) env('BCA_DEBUG', false),
+    // Inquiry Status version enabled for your BCA partnership (v1.0 or v2.0).
+    'status_path' => env('BCA_STATUS_PATH', '/openapi/v1.0/transfer-va/status'),
 ];

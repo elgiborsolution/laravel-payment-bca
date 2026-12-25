@@ -27,6 +27,8 @@ class BcaConfig
             'retry_on_codes' => [],
             'debug' => false,
             'runtime_base_url' => null,
+            // BCA enables v1.0 or v2.0 Inquiry Status per partnership.
+            'status_path' => '/openapi/v1.0/transfer-va/status',
         ];
 
         $items = array_merge($defaults, $items);
@@ -128,6 +130,16 @@ class BcaConfig
     public function retryOnCodes(): array
     {
         return Arr::get($this->items, 'retry_on_codes', []);
+    }
+
+    public function statusPath(): string
+    {
+        $path = (string) Arr::get($this->items, 'status_path', '/openapi/v1.0/transfer-va/status');
+        if (!preg_match('#^/openapi/v[12]\.0/transfer-va/status$#', $path)) {
+            throw new \InvalidArgumentException('bca.status_path must be /openapi/v1.0/transfer-va/status or /openapi/v2.0/transfer-va/status');
+        }
+
+        return $path;
     }
 
     public function debug(): bool

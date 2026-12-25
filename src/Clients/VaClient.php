@@ -67,7 +67,7 @@ class VaClient extends BaseClient implements BcaClientInterface
     {
         $body = PaymentStatusRequest::from($payload);
 
-        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/status', $body, $headersOverride, idempotent: true);
+        return $this->sendTransaction('POST', $this->config->statusPath(), $body, $headersOverride, idempotent: true);
     }
 
     protected function sendTransaction(string $method, string $path, array $payload, array $headersOverride = [], array $query = [], bool $idempotent = false): array
