@@ -55,7 +55,7 @@ class OAuthClient extends BaseClient
             'X-CLIENT-KEY' => $this->config->clientId(),
             'X-SIGNATURE' => $signature,
             'Content-Type' => 'application/json',
-        ])->post(
+        ], idempotent: true)->post(
             $this->absoluteUrl('/openapi/v1.0/access-token/b2b'),
             ['grantType' => 'client_credentials']
         );

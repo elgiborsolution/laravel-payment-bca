@@ -52,24 +52,24 @@ class VaClient extends BaseClient implements BcaClientInterface
     {
         $body = InquiryRequest::from($payload);
 
-        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/inquiry', $body, $headersOverride);
+        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/inquiry', $body, $headersOverride, idempotent: true);
     }
 
     public function payment(array $payload, array $headersOverride = []): array
     {
         $body = PaymentRequest::from($payload);
 
-        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/payment', $body, $headersOverride);
+        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/payment', $body, $headersOverride, idempotent: false);
     }
 
     public function paymentStatus(array $payload, array $headersOverride = []): array
     {
         $body = PaymentStatusRequest::from($payload);
 
-        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/status', $body, $headersOverride);
+        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/status', $body, $headersOverride, idempotent: true);
     }
 
-    protected function sendTransaction(string $method, string $path, array $payload, array $headersOverride = [], array $query = []): array
+    protected function sendTransaction(string $method, string $path, array $payload, array $headersOverride = [], array $query = [], bool $idempotent = false): array
     {
         $this->assertMandatoryConfig();
 
@@ -82,7 +82,7 @@ class VaClient extends BaseClient implements BcaClientInterface
 
         $headers = $this->buildHeaders($signature, $timestamp, $accessToken, $headersOverride);
 
-        $response = $this->http($headers)
+        $response = $this->http($headers, $idempotent)
             ->withBody(RequestNormalizer::minifyJson($payload), 'application/json')
             ->send(strtoupper($method), $this->absoluteUrl($relativeUrl));
 
@@ -90,7 +90,8 @@ class VaClient extends BaseClient implements BcaClientInterface
         $responseCode = $body['responseCode'] ?? null;
         $responseMessage = $body['responseMessage'] ?? ($body['errorMessage'] ?? null);
         $retryableCodes = array_map('strval', $this->config->retryOnCodes());
-        $retryable = $responseCode !== null && in_array((string) $responseCode, $retryableCodes, true);
+        // Never advertise a payment as retryable: the caller must check paymentStatus first.
+        $retryable = $idempotent && $responseCode !== null && in_array((string) $responseCode, $retryableCodes, true);
 
         if (! $response->successful() || ($responseCode && ! str_starts_with((string) $responseCode, '200'))) {
             $this->logFailure($path, $responseCode, $responseMessage, $headers['X-EXTERNAL-ID'] ?? null);
