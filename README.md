@@ -1,6 +1,6 @@
 # Laravel BCA OpenAPI VA Client
 
-Production-ready Laravel 11 / PHP 8.3 package for **BCA OpenAPI Virtual Account** (bill presentment + payment flag + optional payment status). Namespace: `ESolution\BCAPayment`.
+Laravel 12/13 / PHP 8.2+ package for **BCA OpenAPI Virtual Account** (bill presentment + payment flag + optional payment status). Namespace: `ESolution\BCAPayment`.
 
 ## Installation
 
@@ -16,8 +16,8 @@ Config lives at `config/bca.php` (aliased to `config/bca-openapi.php`). Keys:
 - `base_url` (prod) / `base_url_staging` (sandbox) — defaults: `https://api.klikbca.com` / `https://devapi.klikbca.com`
 - `client_id`, `client_secret`, `private_key` (PEM)
 - `channel_id`, `partner_id`, optional `origin`
-- `timeout`, `connect_timeout`, `retry_times`, `retry_sleep_ms`
-- `token_cache_ttl_seconds` (default 900), `retry_on_codes` (default `5002600` for payment status retry)
+- `timeout`, `connect_timeout`, `retry_times` (total attempts), `retry_sleep_ms` — retries apply only to token, inquiry and payment-status calls, never to payment
+- `token_cache_ttl_seconds` (default 900), `retry_on_codes` (default `5002600,5002601,5042600` for payment status retry; BCA documents `5002601` "Please retry the process again" and `5042600` Timeout for Inquiry Status)
 - `debug` toggles staging base URL
 
 Environment example:
@@ -103,9 +103,45 @@ All transaction calls accept an optional second argument to override headers (e.
 
 ## Notes
 
-- Bill Presentment (Inquiry) and Payment Flag must be used together; Payment Status is optional and marks code `5002600` as retryable by default.
+- Bill Presentment (Inquiry) and Payment Flag must be used together; Payment Status is optional and marks codes `5002600`, `5002601`, `5042600` as retryable by default.
 - Tokens are cached using `client_id` + base URL hash with a safety buffer to avoid near-expiry calls.
-- HTTP client uses Laravel `Http` with configurable timeouts and retries; secrets are never logged.
+- HTTP client uses Laravel `Http` with configurable timeouts; secrets are never logged.
+
+## Security
+
+- **No automatic retry of payments.** `payment()` is sent exactly once. Only token, `inquiry()` and
+  `paymentStatus()` are retried, and only on connection errors or HTTP 5xx (up to `retry_times` attempts).
+  A failed payment is never flagged `retryable`; on a timeout or 5xx call `paymentStatus()` with the same
+  `paymentRequestId` before deciding to resend.
+- A connection error or timeout raises `BcaRequestException` with `outcomeUnknown = true`: the request may
+  have reached BCA. Query `paymentStatus()`; do not resend the payment blindly.
+- SNAP requires `X-EXTERNAL-ID` to be unique per day, so every retry attempt of inquiry/status gets a
+  fresh generated `X-EXTERNAL-ID` (a caller-supplied one is used for the first attempt only).
+  Source: BCA developer docs, SNAP Virtual Account Inquiry Status (https://developer.bca.co.id/en/Dokumentasi):
+  `X-EXTERNAL-ID` = "Numeric String reference number that should be unique in the same day"; a reuse is
+  rejected with `409 4092600 Conflict` "Cannot use same X-EXTERNAL-ID in the same day". The same page notes
+  "Payment status result is available only if the payment flag transaction has been made", which is why a
+  timed-out payment must be checked with `paymentStatus()` instead of resent.
+- Note: BCA's current docs list Inquiry Status at `/openapi/v2.0/transfer-va/status`; this package still calls
+  `/openapi/v1.0/transfer-va/status`. Confirm the version enabled for your partnership with BCA before go-live.
+- Outbound calls always use `timeout` / `connect_timeout`.
+- Logs contain only path, response code/message, external id and client id — never the client secret,
+  private key, access token or signatures.
+- This package has **no HTTP routes** (no app-facing endpoints, no permissions, no inbound callbacks).
+  If your app exposes BCA-facing endpoints (e.g. bill presentment / payment flag called by BCA), verify the
+  SNAP signature with `hash_equals`, enforce an `X-TIMESTAMP` window, make the handler idempotent on
+  `paymentRequestId`, and compare the amount with the stored bill (bcmath) before marking it paid.
+
+## Upgrading
+
+### 1.x → 2.0
+
+- Requires Laravel 12 or 13 (Laravel 11 dropped: security advisories) and PHP ^8.2.
+- `payment()` is no longer retried even if `retry_times` > 1, and its `BcaRequestException::$retryable` is
+  always `false`. Check `paymentStatus()` before resending a payment.
+- Retries for other calls now happen only on connection errors / 5xx; a final failed response is mapped to
+  `BcaRequestException` (previously Laravel's `RequestException` could leak through when `retry_times` > 1).
+- Transaction timeouts now throw `BcaRequestException` (`outcomeUnknown = true`) instead of `ConnectionException`.
 
 ## Testing
 

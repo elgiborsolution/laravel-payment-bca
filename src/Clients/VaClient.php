@@ -13,6 +13,7 @@ use ESolution\BCAPayment\Support\ExternalId;
 use ESolution\BCAPayment\Support\Http\RequestNormalizer;
 use ESolution\BCAPayment\Support\Signature\SymmetricSignature;
 use ESolution\BCAPayment\Support\ValueObjects\BcaConfig;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Log;
 
 class VaClient extends BaseClient implements BcaClientInterface
@@ -52,24 +53,24 @@ class VaClient extends BaseClient implements BcaClientInterface
     {
         $body = InquiryRequest::from($payload);
 
-        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/inquiry', $body, $headersOverride);
+        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/inquiry', $body, $headersOverride, idempotent: true);
     }
 
     public function payment(array $payload, array $headersOverride = []): array
     {
         $body = PaymentRequest::from($payload);
 
-        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/payment', $body, $headersOverride);
+        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/payment', $body, $headersOverride, idempotent: false);
     }
 
     public function paymentStatus(array $payload, array $headersOverride = []): array
     {
         $body = PaymentStatusRequest::from($payload);
 
-        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/status', $body, $headersOverride);
+        return $this->sendTransaction('POST', '/openapi/v1.0/transfer-va/status', $body, $headersOverride, idempotent: true);
     }
 
-    protected function sendTransaction(string $method, string $path, array $payload, array $headersOverride = [], array $query = []): array
+    protected function sendTransaction(string $method, string $path, array $payload, array $headersOverride = [], array $query = [], bool $idempotent = false): array
     {
         $this->assertMandatoryConfig();
 
@@ -82,15 +83,35 @@ class VaClient extends BaseClient implements BcaClientInterface
 
         $headers = $this->buildHeaders($signature, $timestamp, $accessToken, $headersOverride);
 
-        $response = $this->http($headers)
-            ->withBody(RequestNormalizer::minifyJson($payload), 'application/json')
-            ->send(strtoupper($method), $this->absoluteUrl($relativeUrl));
+        $request = $this->http($headers, $idempotent)
+            ->withBody(RequestNormalizer::minifyJson($payload), 'application/json');
+
+        if ($idempotent) {
+            // SNAP requires X-EXTERNAL-ID unique per day, so each retry attempt gets a fresh one
+            // (the header is not part of the signature).
+            $attempt = 0;
+            $request = $request->withRequestMiddleware(function ($psr) use (&$attempt) {
+                return $attempt++ === 0 ? $psr : $psr->withHeader('X-EXTERNAL-ID', ExternalId::generateNumeric36());
+            });
+        }
+
+        try {
+            $response = $request->send(strtoupper($method), $this->absoluteUrl($relativeUrl));
+        } catch (ConnectionException $e) {
+            $this->logFailure($path, null, 'connection error', $headers['X-EXTERNAL-ID'] ?? null);
+
+            throw new BcaRequestException(
+                'BCA OpenAPI request outcome unknown (connection error/timeout). Query payment status before resending.',
+                null, null, null, null, false, ['path' => $path], outcomeUnknown: true
+            );
+        }
 
         $body = $response->json() ?? [];
         $responseCode = $body['responseCode'] ?? null;
         $responseMessage = $body['responseMessage'] ?? ($body['errorMessage'] ?? null);
         $retryableCodes = array_map('strval', $this->config->retryOnCodes());
-        $retryable = $responseCode !== null && in_array((string) $responseCode, $retryableCodes, true);
+        // Never advertise a payment as retryable: the caller must check paymentStatus first.
+        $retryable = $idempotent && $responseCode !== null && in_array((string) $responseCode, $retryableCodes, true);
 
         if (! $response->successful() || ($responseCode && ! str_starts_with((string) $responseCode, '200'))) {
             $this->logFailure($path, $responseCode, $responseMessage, $headers['X-EXTERNAL-ID'] ?? null);
