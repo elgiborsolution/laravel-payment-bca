@@ -75,4 +75,33 @@ class PaymentAndStatusTest extends TestCase
             throw $exception;
         }
     }
+
+    public function test_payment_status_uses_configured_v2_path(): void
+    {
+        config(['bca.status_path' => '/openapi/v2.0/transfer-va/status']);
+        $this->app->forgetInstance(BcaManager::class);
+
+        Http::fake([
+            'https://api.example.test/openapi/v1.0/access-token/b2b' => Http::response(['accessToken' => 'TOKEN123', 'expiresIn' => 900], 200),
+            'https://api.example.test/openapi/v2.0/transfer-va/status' => Http::response(['responseCode' => '2002600', 'responseMessage' => 'Successful'], 200),
+        ]);
+
+        $response = $this->app->make(BcaManager::class)->paymentStatus([
+            'partnerServiceId' => '123',
+            'customerNo' => '987654',
+            'virtualAccountNo' => '123987654',
+            'inquiryRequestId' => 'REQ-1',
+        ]);
+
+        $this->assertSame('2002600', $response['responseCode']);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/openapi/v2.0/transfer-va/status')
+            && $request->hasHeader('X-SIGNATURE'));
+    }
+
+    public function test_invalid_status_path_is_rejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        \ESolution\BCAPayment\Support\ValueObjects\BcaConfig::fromArray(['status_path' => 'https://evil.test/x'])->statusPath();
+    }
 }

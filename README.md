@@ -90,7 +90,7 @@ All transaction calls accept an optional second argument to override headers (e.
 - Token: `POST /openapi/v1.0/access-token/b2b`
 - Inquiry: `POST /openapi/v1.0/transfer-va/inquiry`
 - Payment: `POST /openapi/v1.0/transfer-va/payment`
-- Payment Status: `POST /openapi/v1.0/transfer-va/status`
+- Payment Status: `POST /openapi/v1.0/transfer-va/status` (or v2.0, see `BCA_STATUS_PATH`)
 
 ## Signatures (overview)
 
@@ -122,8 +122,7 @@ All transaction calls accept an optional second argument to override headers (e.
   rejected with `409 4092600 Conflict` "Cannot use same X-EXTERNAL-ID in the same day". The same page notes
   "Payment status result is available only if the payment flag transaction has been made", which is why a
   timed-out payment must be checked with `paymentStatus()` instead of resent.
-- Note: BCA's current docs list Inquiry Status at `/openapi/v2.0/transfer-va/status`; this package still calls
-  `/openapi/v1.0/transfer-va/status`. Confirm the version enabled for your partnership with BCA before go-live.
+- Inquiry Status version: BCA enables `/openapi/v1.0/transfer-va/status` or `/openapi/v2.0/transfer-va/status` per partnership (current BCA docs list v2.0). Set `BCA_STATUS_PATH` (config `bca.status_path`) to the one in your BCA onboarding letter; default is v1.0. Any other value is rejected.
 - Outbound calls always use `timeout` / `connect_timeout`.
 - Logs contain only path, response code/message, external id and client id — never the client secret,
   private key, access token or signatures.
