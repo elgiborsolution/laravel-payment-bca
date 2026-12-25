@@ -14,6 +14,6 @@ return [
     'retry_times' => (int) env('BCA_RETRY_TIMES', 1),
     'retry_sleep_ms' => (int) env('BCA_RETRY_SLEEP_MS', 500),
     'token_cache_ttl_seconds' => (int) env('BCA_TOKEN_CACHE_TTL_SECONDS', 900),
-    'retry_on_codes' => array_filter(array_map('trim', explode(',', env('BCA_RETRY_ON_CODES', '5002600')))),
+    'retry_on_codes' => array_filter(array_map('trim', explode(',', env('BCA_RETRY_ON_CODES', '5002600,5002601,5042600')))),
     'debug' => (bool) env('BCA_DEBUG', false),
 ];

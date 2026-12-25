@@ -17,7 +17,7 @@ Config lives at `config/bca.php` (aliased to `config/bca-openapi.php`). Keys:
 - `client_id`, `client_secret`, `private_key` (PEM)
 - `channel_id`, `partner_id`, optional `origin`
 - `timeout`, `connect_timeout`, `retry_times` (total attempts), `retry_sleep_ms` — retries apply only to token, inquiry and payment-status calls, never to payment
-- `token_cache_ttl_seconds` (default 900), `retry_on_codes` (default `5002600` for payment status retry)
+- `token_cache_ttl_seconds` (default 900), `retry_on_codes` (default `5002600,5002601,5042600` for payment status retry; BCA documents `5002601` "Please retry the process again" and `5042600` Timeout for Inquiry Status)
 - `debug` toggles staging base URL
 
 Environment example:
@@ -103,7 +103,7 @@ All transaction calls accept an optional second argument to override headers (e.
 
 ## Notes
 
-- Bill Presentment (Inquiry) and Payment Flag must be used together; Payment Status is optional and marks code `5002600` as retryable by default.
+- Bill Presentment (Inquiry) and Payment Flag must be used together; Payment Status is optional and marks codes `5002600`, `5002601`, `5042600` as retryable by default.
 - Tokens are cached using `client_id` + base URL hash with a safety buffer to avoid near-expiry calls.
 - HTTP client uses Laravel `Http` with configurable timeouts; secrets are never logged.
 
@@ -117,6 +117,13 @@ All transaction calls accept an optional second argument to override headers (e.
   have reached BCA. Query `paymentStatus()`; do not resend the payment blindly.
 - SNAP requires `X-EXTERNAL-ID` to be unique per day, so every retry attempt of inquiry/status gets a
   fresh generated `X-EXTERNAL-ID` (a caller-supplied one is used for the first attempt only).
+  Source: BCA developer docs, SNAP Virtual Account Inquiry Status (https://developer.bca.co.id/en/Dokumentasi):
+  `X-EXTERNAL-ID` = "Numeric String reference number that should be unique in the same day"; a reuse is
+  rejected with `409 4092600 Conflict` "Cannot use same X-EXTERNAL-ID in the same day". The same page notes
+  "Payment status result is available only if the payment flag transaction has been made", which is why a
+  timed-out payment must be checked with `paymentStatus()` instead of resent.
+- Note: BCA's current docs list Inquiry Status at `/openapi/v2.0/transfer-va/status`; this package still calls
+  `/openapi/v1.0/transfer-va/status`. Confirm the version enabled for your partnership with BCA before go-live.
 - Outbound calls always use `timeout` / `connect_timeout`.
 - Logs contain only path, response code/message, external id and client id — never the client secret,
   private key, access token or signatures.

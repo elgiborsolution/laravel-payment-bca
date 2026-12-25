@@ -13,6 +13,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   (previously a raw `ConnectionException`).
 
 ### Fixed
+- Default `retry_on_codes` adds BCA's documented retryable Inquiry Status codes `5002601` and `5042600`.
 - With `retry_times` > 1 a final failed response raised Laravel's `RequestException` instead of
   `BcaRequestException`.
 
