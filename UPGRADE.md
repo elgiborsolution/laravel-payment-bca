@@ -2,7 +2,7 @@
 
 ## From 2.3 to 2.4
 
-Requires PHP ^8.3 (composer keeps PHP 8.2 apps on 2.3) and `elgibor-solution/laravel-support` ^1.0 (pulled in
+Requires PHP ^8.3 (composer keeps PHP 8.2 apps on 2.3) and `elgibor-solution/laravel-support` ^1.1 (pulled in
 automatically). No config, API or behaviour change. New: `php artisan bca:install` publishes `config/bca.php`
 (existing files are kept unless `--force`) and prints the next steps.
 

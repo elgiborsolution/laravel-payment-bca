@@ -12,7 +12,7 @@
   "require": {
     "php": "^8.3",
     "ext-openssl": "*",
-    "elgibor-solution/laravel-support": "^1.0",
+    "elgibor-solution/laravel-support": "^1.1",
     "illuminate/cache": "^12.0|^13.0",
     "illuminate/contracts": "^12.0|^13.0",
     "illuminate/http": "^12.0|^13.0",

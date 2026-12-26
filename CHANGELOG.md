@@ -10,7 +10,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   dependabot, CODEOWNERS; CI runs PHP 8.3/8.4 × Laravel 12/13.
 
 ### Changed
-- Requires PHP ^8.3 (PHP 8.2 apps stay on 2.3) and `elgibor-solution/laravel-support` ^1.0.
+- Requires PHP ^8.3 (PHP 8.2 apps stay on 2.3) and `elgibor-solution/laravel-support` ^1.1.
 
 ## [2.3.0] - 2026-12-26
 

@@ -180,5 +180,5 @@ composer test
 
 ## Upgrading
 
-2.4 needs PHP ^8.3 and `elgibor-solution/laravel-support` ^1.0, and adds `php artisan bca:install`. No API change.
+2.4 needs PHP ^8.3 and `elgibor-solution/laravel-support` ^1.1, and adds `php artisan bca:install`. No API change.
 See [UPGRADE.md](UPGRADE.md) for every version's steps.
