@@ -73,21 +73,43 @@ There is no payment-to-accounting bridge package (company decision). Apps write 
 
 ## Testing in apps
 
-No fake yet; use `Http::fake` for the BCA host (`https://api.klikbca.com`, or `https://devapi.klikbca.com` with `debug`):
+`ESolution\BCAPayment\Testing\BcaFake` (in `src/`, never active unless a test calls it):
+
+- `BcaFake::fake(array $overrides = []): static` — fills blank `bca.client_id|client_secret|private_key|channel_id|partner_id`
+  with generated test values (existing values kept), rebuilds the `BcaManager` singleton, and stubs
+  `{base_url}/openapi/v1.0/access-token/b2b`, `/transfer-va/inquiry`, `/transfer-va/payment`, `/openapi/v*.0/transfer-va/status`
+  via `Http::fake()` (merged with the app's own stubs; base URL resolved from config, so `withBaseUrl()` hosts are not stubbed).
+  It verifies the RSA token signature and HMAC transaction signature (bad signature → 401 `401<svc>00`) and returns SNAP
+  success bodies (`2007300` token, `2002400` inquiry, `2002500` payment, `2002600` status, `virtualAccountData` echoing request ids).
+  `$overrides[endpoint]`: array merged into the success body, or a Response/closure used as-is (endpoints: `token`, `inquiry`, `payment`, `status`).
+- `failNext(string $endpoint, int|\Throwable $failure = 500): self` — next call returns that HTTP status with a SNAP error body
+  (`<status><svc>00`), or a connection failure for a `ConnectionException`.
+- Assertions: `assertInquirySent(?Closure $fn)`, `assertPaymentSent(?Closure $fn)`, `assertStatusChecked(?Closure $fn)`
+  (`$fn(array $body, Request $request): bool`), `assertPaymentSentTimes(int $n)`, `assertNothingSent()` (BCA host only).
 
 ```php
-Http::fake([
-    'https://api.klikbca.com/openapi/v1.0/access-token/b2b' => Http::response(['accessToken' => 'T', 'expiresIn' => 900]),
-    'https://api.klikbca.com/openapi/v1.0/transfer-va/payment' => Http::response(['responseCode' => '2002500', 'responseMessage' => 'Success']),
-]);
+use ESolution\BCAPayment\Facades\Bca;
+use ESolution\BCAPayment\Testing\BcaFake;
+
+public function test_checkout_flags_bca_payment(): void
+{
+    $bca = BcaFake::fake();                       // stubs the configured BCA host, fills test credentials
+    $this->postJson('/checkout/42/pay')->assertOk(); // your code calls Bca::payment([...])
+    $bca->assertPaymentSent(fn (array $body) => $body['paidAmount']['value'] === '10000.00');
+
+    $bca->failNext('payment', 504);               // or new ConnectionException('timeout')
+    // Bca::payment() now throws BcaRequestException with outcomeUnknown = true
+}
 ```
 
-Use the `array` cache store in tests and `Cache::flush()` between tests (token and external-id state are cached). See `tests/TestCase.php` for a full config fixture including a test RSA key.
+Call `fake()` once per test (Http stubs are matched first-registered-first) and queue failures on the returned instance.
+Use the `array` cache store in tests and `Cache::flush()` between tests (token and external-id state are cached).
+No callback builder: the package has no inbound routes.
 
 ## Invariants (do not break)
 
 - `payment()` is never retried automatically; its exceptions are never `retryable`. On timeout/5xx callers must check `paymentStatus()` before resending.
-- Timeouts/connection errors on transactions raise `BcaRequestException` with `outcomeUnknown = true`.
+- Timeouts/connection errors on transactions, and HTTP 5xx on `payment()`, raise `BcaRequestException` with `outcomeUnknown = true`.
 - Every retry attempt gets a fresh `X-EXTERNAL-ID`; a caller id is used only for the first attempt and claimed for the day right before sending.
 - Secrets (client secret, private key, token, signatures) are never logged.
 - Outbound HTTP always uses `timeout` / `connect_timeout`.
@@ -97,6 +119,6 @@ Use the `array` cache store in tests and `Cache::flush()` between tests (token a
 ## Working on this repo
 
 - `composer install`, then `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`.
-- Tests: `tests/Feature/*`, base `tests/TestCase.php`.
+- Tests: `tests/Feature/*`, base `tests/TestCase.php`. `tests/Feature/BcaFakeTest.php` exercises `BcaFake` (keep it green when changing clients).
 - CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12 and PHP 8.4 / Laravel 13.
 - Versioning: SemVer, tags without prefix (e.g. `2.2.0`). Every change gets a `CHANGELOG.md` entry (Keep a Changelog). Breaking change = next major + README "Upgrading".

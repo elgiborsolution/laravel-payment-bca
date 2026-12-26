@@ -3,7 +3,8 @@
 > Laravel 12/13 package (PHP 8.2+) that calls the BCA SNAP OpenAPI Virtual Account API: cached B2B access token, inquiry (bill presentment), payment flag and payment status, with RSA/HMAC signatures. Outbound only: no routes, migrations, events or callbacks.
 
 - Facade `ESolution\BCAPayment\Facades\Bca`; contract `ESolution\BCAPayment\Contracts\BcaClientInterface`.
-- `payment()` is never retried; check `paymentStatus()` after a timeout.
+- `payment()` is never retried; check `paymentStatus()` after a timeout or 5xx.
+- Tests in apps: `ESolution\BCAPayment\Testing\BcaFake::fake()` stubs the BCA API (Http::fake) with signature checks.
 - Apps that receive BCA callbacks verify signatures, dedupe on the payment request id, check the amount, and write their own accounting journals.
 
 ## Docs
@@ -16,3 +17,4 @@
 ## Optional
 
 - [Tests](https://github.com/elgiborsolution/laravel-payment-bca/blob/main/tests/Feature/PaymentAndStatusTest.php): Http::fake examples
+- [BcaFake tests](https://github.com/elgiborsolution/laravel-payment-bca/blob/main/tests/Feature/BcaFakeTest.php): BcaFake usage
