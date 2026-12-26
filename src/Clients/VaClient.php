@@ -135,7 +135,9 @@ class VaClient extends BaseClient implements BcaClientInterface
                 $responseMessage,
                 $body,
                 $retryable,
-                ['path' => $path]
+                ['path' => $path],
+                // A 5xx on the payment flag may still have been booked by BCA: query status, do not resend.
+                outcomeUnknown: ! $idempotent && $response->serverError()
             );
         }
 

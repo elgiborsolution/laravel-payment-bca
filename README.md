@@ -115,8 +115,8 @@ All transaction calls accept an optional second argument to override headers (e.
   `paymentStatus()` are retried, and only on connection errors or HTTP 5xx (up to `retry_times` attempts).
   A failed payment is never flagged `retryable`; on a timeout or 5xx call `paymentStatus()` with the same
   `paymentRequestId` before deciding to resend.
-- A connection error or timeout raises `BcaRequestException` with `outcomeUnknown = true`: the request may
-  have reached BCA. Query `paymentStatus()`; do not resend the payment blindly.
+- A connection error or timeout, or an HTTP 5xx on `payment()`, raises `BcaRequestException` with
+  `outcomeUnknown = true`: the request may have reached BCA. Query `paymentStatus()`; do not resend the payment blindly.
 - SNAP requires `X-EXTERNAL-ID` to be unique per day, so every retry attempt of inquiry/status gets a
   fresh generated `X-EXTERNAL-ID` (a caller-supplied one is used for the first attempt only).
   Source: BCA developer docs, SNAP Virtual Account Inquiry Status (https://developer.bca.co.id/en/Dokumentasi):
@@ -152,6 +152,33 @@ All transaction calls accept an optional second argument to override headers (e.
 - Transaction timeouts now throw `BcaRequestException` (`outcomeUnknown = true`) instead of `ConnectionException`.
 
 ## Testing
+
+### In your app
+
+`BcaFake` stubs the BCA endpoints with `Http::fake()` (signatures are verified, package code really runs):
+
+```php
+use ESolution\BCAPayment\Facades\Bca;
+use ESolution\BCAPayment\Testing\BcaFake;
+
+public function test_checkout_flags_bca_payment(): void
+{
+    $bca = BcaFake::fake();                       // stubs the configured BCA host, fills test credentials
+    $this->postJson('/checkout/42/pay')->assertOk(); // your code calls Bca::payment([...])
+    $bca->assertPaymentSent(fn (array $body) => $body['paidAmount']['value'] === '10000.00');
+
+    $bca->failNext('payment', 504);               // or new ConnectionException('timeout')
+    // Bca::payment() now throws BcaRequestException with outcomeUnknown = true
+}
+```
+
+Other helpers: `assertInquirySent()`, `assertStatusChecked()`, `assertPaymentSentTimes(1)`, `assertNothingSent()`;
+`BcaFake::fake(['payment' => ['virtualAccountData' => ['paymentFlagStatus' => '01']]])` overrides a response.
+Call `BcaFake::fake()` once per test, before any catch-all `Http::fake()` of your own (an earlier catch-all wins).
+Only the configured base URL is stubbed (not `withBaseUrl()` hosts): add `Http::preventStrayRequests()`.
+`fake()` throws outside the `testing` environment. Use the `array` cache store in tests. See AGENTS.md "Testing in apps" for details.
+
+### This package
 
 Run the feature tests with Orchestra Testbench:
 
