@@ -6,7 +6,7 @@ Outbound Laravel client for the BCA SNAP OpenAPI Virtual Account API (access tok
 
 ```bash
 composer require elgibor-solution/laravel-payment-bca
-php artisan vendor:publish --tag=bca-config   # publishes config/bca.php
+php artisan bca:install   # publishes config/bca.php (tag bca-config); --force overwrites
 ```
 
 - No migrations, no routes, no views. Nothing to migrate.
@@ -119,7 +119,9 @@ No callback builder: the package has no inbound routes.
 
 ## Working on this repo
 
-- `composer install`, then `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`.
+- `composer install`, then `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`,
+  `composer analyse` (PHPStan level 5 + `phpstan-baseline.neon`; fix new findings instead of baselining),
+  `vendor/bin/esol-lint readme README.md`, `vendor/bin/esol-lint money src` (from `elgibor-solution/laravel-support`).
 - Tests: `tests/Feature/*`, base `tests/TestCase.php`. `tests/Feature/BcaFakeTest.php` exercises `BcaFake` (keep it green when changing clients).
-- CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12 and PHP 8.4 / Laravel 13.
-- Versioning: SemVer, tags without prefix (e.g. `2.2.0`). Every change gets a `CHANGELOG.md` entry (Keep a Changelog). Breaking change = next major + README "Upgrading".
+- CI (`.github/workflows/ci.yml`): PHP 8.3/8.4 × Laravel 12/13; PHPStan and both lints run in the 8.4/13 cell.
+- Versioning: SemVer, tags without prefix (e.g. `2.2.0`). Every change gets a `CHANGELOG.md` entry (Keep a Changelog). Breaking change = next major + `UPGRADE.md` section.

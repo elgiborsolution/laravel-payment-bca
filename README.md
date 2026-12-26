@@ -1,6 +1,6 @@
 # Laravel BCA OpenAPI VA Client
 
-Laravel 12/13 / PHP 8.2+ package for **BCA OpenAPI Virtual Account** (bill presentment + payment flag + optional payment status). Namespace: `ESolution\BCAPayment`.
+Laravel 12/13 / PHP 8.3+ package for **BCA OpenAPI Virtual Account** (bill presentment + payment flag + optional payment status). Namespace: `ESolution\BCAPayment`.
 
 See [AGENTS.md](AGENTS.md) for a compact API / invariants reference.
 
@@ -8,7 +8,7 @@ See [AGENTS.md](AGENTS.md) for a compact API / invariants reference.
 
 ```bash
 composer require elgibor-solution/laravel-payment-bca
-php artisan vendor:publish --provider="ESolution\\BCAPayment\\BcaServiceProvider" --tag=bca-config
+php artisan bca:install   # publishes config/bca.php (tag bca-config), prints next steps; --force overwrites
 ```
 
 ## Configuration
@@ -41,6 +41,15 @@ BCA_DEBUG=false
 - Override defaults globally: `Bca::config([...])` or `Bca::setDefaultConfig([...])`.
 - Per-call overrides: `Bca::withConfig([...])` or `Bca::withBaseUrl($url)` returning a client instance.
 - Debug staging per call: `Bca::withConfig(['debug' => true])`.
+
+## Permissions
+
+None. The package has no HTTP routes.
+
+## Events
+
+None. The package is outbound-only (no inbound callbacks), so it fires no payment event. If your app receives BCA
+payment flags itself, dispatch your own event after verifying the request.
 
 ## Usage
 
@@ -134,23 +143,6 @@ All transaction calls accept an optional second argument to override headers (e.
   SNAP signature with `hash_equals`, enforce an `X-TIMESTAMP` window, make the handler idempotent on
   `paymentRequestId`, and compare the amount with the stored bill (bcmath) before marking it paid.
 
-## Upgrading
-
-### To 2.2
-
-- A caller-supplied `X-EXTERNAL-ID` override is no longer sanitised: a value that is not 1-36 digits, or one already
-  used today, throws `BcaRequestException` before anything is sent (2.1 silently stripped non-digits). Pass digits
-  only, generate a fresh id per request, and use a shared cache store if several workers send overrides.
-
-### 1.x → 2.0
-
-- Requires Laravel 12 or 13 (Laravel 11 dropped: security advisories) and PHP ^8.2.
-- `payment()` is no longer retried even if `retry_times` > 1, and its `BcaRequestException::$retryable` is
-  always `false`. Check `paymentStatus()` before resending a payment.
-- Retries for other calls now happen only on connection errors / 5xx; a final failed response is mapped to
-  `BcaRequestException` (previously Laravel's `RequestException` could leak through when `retry_times` > 1).
-- Transaction timeouts now throw `BcaRequestException` (`outcomeUnknown = true`) instead of `ConnectionException`.
-
 ## Testing
 
 ### In your app
@@ -185,3 +177,8 @@ Run the feature tests with Orchestra Testbench:
 ```bash
 composer test
 ```
+
+## Upgrading
+
+2.4 needs PHP ^8.3 and `elgibor-solution/laravel-support` ^1.1, and adds `php artisan bca:install`. No API change.
+See [UPGRADE.md](UPGRADE.md) for every version's steps.
