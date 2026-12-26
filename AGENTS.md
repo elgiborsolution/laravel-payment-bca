@@ -25,8 +25,8 @@ php artisan vendor:publish --tag=bca-config   # publishes config/bca.php
   - `withConfig(array $config): BcaClientInterface`, `withBaseUrl(string $url): BcaClientInterface` — per-call client.
   - `config(array)` / `setDefaultConfig(array)` / `setDebug(bool)` — mutate the default config of the manager.
 - Payloads are BCA SNAP JSON, normalized by `src/DTO/{Inquiry,Payment,PaymentStatus}Request::from()` before sending (extra keys are kept):
-  - Required fields are checked and a missing one throws `BcaException` (no HTTP call): inquiry `customerNo` (<= 18 chars), `virtualAccountNo`, `channelCode`, `amount.value`, `inquiryRequestId`; payment `customerNo` (<= 18), `virtualAccountNo`, `virtualAccountName`, `paymentRequestId`, `channelCode`, `flagAdvise` (`N`/`Y`, upper-cased), `paidAmount.value`, `totalAmount.value`; status `customerNo` (<= 18), `virtualAccountNo`, `inquiryRequestId`.
-  - `partnerServiceId` is cut to its last 8 chars and left-padded with spaces to 8 (so an empty value becomes 8 spaces and is not rejected).
+  - Required fields are checked and a missing one throws `BcaException` (no HTTP call): all three `partnerServiceId` (missing, empty or whitespace-only → `partnerServiceId is required for <inquiry|payment|payment status>.`); inquiry `customerNo` (<= 18 chars), `virtualAccountNo`, `channelCode`, `amount.value`, `inquiryRequestId`; payment `customerNo` (<= 18), `virtualAccountNo`, `virtualAccountName`, `paymentRequestId`, `channelCode`, `flagAdvise` (`N`/`Y`, upper-cased), `paidAmount.value`, `totalAmount.value`; status `customerNo` (<= 18), `virtualAccountNo`, `inquiryRequestId`.
+  - A non-blank `partnerServiceId` is cut to its last 8 chars and left-padded with spaces to 8 (`src/DTO/Concerns/NormalizesPartnerServiceId.php`, shared by the three DTOs).
   - Amount values are cast to string; currency defaults to `IDR`. `trxDateInit` / `trxDateTime` default to now (ISO 8601). Status `paymentRequestId` defaults to `inquiryRequestId`.
 - Responses are the decoded BCA JSON array.
 - Exceptions (`ESolution\BCAPayment\Exceptions\`): `BcaException` (base, `context()`), `BcaRequestException`

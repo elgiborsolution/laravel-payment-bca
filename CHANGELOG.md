@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.2] - 2026-12-26
+
+### Fixed
+- A missing, empty or whitespace-only `partnerServiceId` is now rejected with `BcaException`
+  (`partnerServiceId is required for inquiry|payment|payment status.`) before any HTTP call. Previously it was
+  padded to 8 spaces before the required check, so the check never fired and the request was sent to BCA.
+  Valid ids are normalized exactly as before (last 8 chars, left-padded with spaces). The three DTOs now share
+  one `DTO\Concerns\NormalizesPartnerServiceId` trait.
+
 ## [2.2.1] - 2026-12-26
 
 ### Added
