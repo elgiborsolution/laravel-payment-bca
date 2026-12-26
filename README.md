@@ -83,7 +83,7 @@ $status = Bca::paymentStatus([
 ]);
 ```
 
-All transaction calls accept an optional second argument to override headers (e.g. provide your own `X-EXTERNAL-ID`). A caller-supplied `X-EXTERNAL-ID` must be a numeric string of 1-36 digits and not reused the same day (Asia/Jakarta, tracked in the app cache); anything else throws `BcaRequestException` before any request is sent. The package auto-generates a numeric `X-EXTERNAL-ID` (<=36 chars), and always sends `CHANNEL-ID`, `X-PARTNER-ID`, and optional `ORIGIN`.
+All transaction calls accept an optional second argument to override headers (e.g. provide your own `X-EXTERNAL-ID`). A caller-supplied `X-EXTERNAL-ID` must be a numeric string of 1-36 digits and not reused the same day (Asia/Jakarta, tracked in the app cache); anything else throws `BcaRequestException` before any request is sent. The same-day check is only as wide as your cache store: use a shared store (Redis, database, memcached) when several workers or servers send payments. With `array`/`file` in production a warning is logged. The package auto-generates a numeric `X-EXTERNAL-ID` (<=36 chars), and always sends `CHANNEL-ID`, `X-PARTNER-ID`, and optional `ORIGIN`.
 
 ## Endpoints (fixed)
 
@@ -133,6 +133,12 @@ All transaction calls accept an optional second argument to override headers (e.
   `paymentRequestId`, and compare the amount with the stored bill (bcmath) before marking it paid.
 
 ## Upgrading
+
+### To 2.2
+
+- A caller-supplied `X-EXTERNAL-ID` override is no longer sanitised: a value that is not 1-36 digits, or one already
+  used today, throws `BcaRequestException` before anything is sent (2.1 silently stripped non-digits). Pass digits
+  only, generate a fresh id per request, and use a shared cache store if several workers send overrides.
 
 ### 1.x → 2.0
 

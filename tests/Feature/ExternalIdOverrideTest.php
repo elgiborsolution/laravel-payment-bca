@@ -8,6 +8,7 @@ use ESolution\BCAPayment\Tests\TestCase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class ExternalIdOverrideTest extends TestCase
 {
@@ -74,5 +75,56 @@ class ExternalIdOverrideTest extends TestCase
             $this->assertTrue($e->retryable, 'no transaction was sent, so retrying is safe');
             $this->assertFalse($e->outcomeUnknown);
         }
+    }
+
+    public function test_token_failure_does_not_burn_the_callers_external_id(): void
+    {
+        $calls = 0;
+        Http::fake([
+            '*/access-token/b2b' => function () use (&$calls) {
+                if ($calls++ === 0) {
+                    throw new ConnectionException('timeout');
+                }
+
+                return Http::response(['accessToken' => 'T', 'expiresIn' => 900]);
+            },
+            '*/transfer-va/*' => Http::response(['responseCode' => '2002500']),
+        ]);
+
+        try {
+            $this->payment(['X-EXTERNAL-ID' => '555']);
+            $this->fail('expected BcaRequestException');
+        } catch (BcaRequestException $e) {
+            $this->assertTrue($e->retryable);
+        }
+
+        $this->assertSame('2002500', $this->payment(['X-EXTERNAL-ID' => '555'])['responseCode']);
+    }
+
+    public function test_external_id_is_kept_when_the_transaction_outcome_is_unknown(): void
+    {
+        Http::fake([
+            '*/access-token/b2b' => Http::response(['accessToken' => 'T', 'expiresIn' => 900]),
+            '*/transfer-va/*' => fn () => throw new ConnectionException('timeout'),
+        ]);
+        try {
+            $this->payment(['X-EXTERNAL-ID' => '777']);
+        } catch (BcaRequestException $e) {
+            $this->assertTrue($e->outcomeUnknown);
+        }
+
+        $this->expectExceptionMessage('already used today');
+        $this->payment(['X-EXTERNAL-ID' => '777']);
+    }
+
+    public function test_non_shared_cache_store_in_production_logs_a_warning(): void
+    {
+        $this->fake();
+        $this->app['env'] = 'production';
+        Log::spy();
+
+        $this->payment(['X-EXTERNAL-ID' => '888']);
+
+        Log::shouldHaveReceived('warning')->withArgs(fn ($msg) => str_contains($msg, 'non-shared cache store'))->once();
     }
 }
