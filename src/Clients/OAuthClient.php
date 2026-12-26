@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use ESolution\BCAPayment\Exceptions\BcaRequestException;
 use ESolution\BCAPayment\Support\Signature\AsymmetricSignature;
 use ESolution\BCAPayment\Support\ValueObjects\BcaConfig;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -50,15 +51,22 @@ class OAuthClient extends BaseClient
         $stringToSign = $this->config->clientId() . '|' . $timestamp;
         $signature = AsymmetricSignature::sign((string) $this->config->privateKey(), $stringToSign);
 
-        $response = $this->http([
-            'X-TIMESTAMP' => $timestamp,
-            'X-CLIENT-KEY' => $this->config->clientId(),
-            'X-SIGNATURE' => $signature,
-            'Content-Type' => 'application/json',
-        ], idempotent: true)->post(
-            $this->absoluteUrl('/openapi/v1.0/access-token/b2b'),
-            ['grantType' => 'client_credentials']
-        );
+        try {
+            $response = $this->http([
+                'X-TIMESTAMP' => $timestamp,
+                'X-CLIENT-KEY' => $this->config->clientId(),
+                'X-SIGNATURE' => $signature,
+                'Content-Type' => 'application/json',
+            ], idempotent: true)->post(
+                $this->absoluteUrl('/openapi/v1.0/access-token/b2b'),
+                ['grantType' => 'client_credentials']
+            );
+        } catch (ConnectionException $e) {
+            Log::warning('BCA OpenAPI token request failed', ['path' => '/openapi/v1.0/access-token/b2b', 'response_message' => 'connection error']);
+
+            // No transaction was sent yet, so the caller may safely retry.
+            throw new BcaRequestException('BCA OpenAPI token request failed (connection error/timeout).', retryable: true, context: ['path' => '/openapi/v1.0/access-token/b2b']);
+        }
 
         $body = $response->json();
         $responseCode = $body['responseCode'] ?? null;

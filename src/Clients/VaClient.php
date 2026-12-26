@@ -14,6 +14,7 @@ use ESolution\BCAPayment\Support\Http\RequestNormalizer;
 use ESolution\BCAPayment\Support\Signature\SymmetricSignature;
 use ESolution\BCAPayment\Support\ValueObjects\BcaConfig;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class VaClient extends BaseClient implements BcaClientInterface
@@ -73,6 +74,7 @@ class VaClient extends BaseClient implements BcaClientInterface
     protected function sendTransaction(string $method, string $path, array $payload, array $headersOverride = [], array $query = [], bool $idempotent = false): array
     {
         $this->assertMandatoryConfig();
+        $headersOverride = $this->takeExternalIdOverride($headersOverride);
 
         $timestamp = Carbon::now()->format('Y-m-d\TH:i:sP');
         $relativeUrl = RequestNormalizer::relativeUrl($path, $query);
@@ -132,7 +134,8 @@ class VaClient extends BaseClient implements BcaClientInterface
 
     protected function buildHeaders(string $signature, string $timestamp, string $accessToken, array $overrides): array
     {
-        $externalId = $this->normalizeExternalId($overrides['X-EXTERNAL-ID'] ?? null);
+        $externalId = $overrides['X-EXTERNAL-ID'] ?? ExternalId::generateNumeric36();
+        unset($overrides['X-EXTERNAL-ID']);
         $headers = [
             'Authorization' => 'Bearer ' . $accessToken,
             'Content-Type' => 'application/json',
@@ -162,12 +165,35 @@ class VaClient extends BaseClient implements BcaClientInterface
         return $headers;
     }
 
-    protected function normalizeExternalId(?string $externalId): string
+    /**
+     * Validates a caller-supplied X-EXTERNAL-ID (any header-name case) before anything is sent.
+     * SNAP: numeric string, max 36 chars, unique in the same day. Returns overrides with one canonical key.
+     */
+    protected function takeExternalIdOverride(array $overrides): array
     {
-        $externalId = $externalId ?? ExternalId::generateNumeric36();
-        $sanitized = substr(preg_replace('/\D/', '', $externalId), 0, 36);
+        $id = null;
+        foreach ($overrides as $key => $value) {
+            if (strtoupper((string) $key) === 'X-EXTERNAL-ID') {
+                $id = $value;
+                unset($overrides[$key]);
+            }
+        }
+        if ($id === null) {
+            return $overrides;
+        }
 
-        return $sanitized !== '' ? $sanitized : ExternalId::generateNumeric36();
+        if (! is_string($id) || ! preg_match('/^\d{1,36}$/D', $id)) {
+            throw new BcaRequestException('Invalid X-EXTERNAL-ID override: must be a numeric string of 1-36 digits.');
+        }
+
+        // shortcut: same-day reuse is only detected within this app's cache store; a shared cache covers all workers.
+        $day = Carbon::now('Asia/Jakarta');
+        $key = sprintf('bca:openapi:external-id:%s:%s:%s', $this->config->partnerId(), $day->format('Ymd'), $id);
+        if (! Cache::add($key, true, $day->copy()->endOfDay())) {
+            throw new BcaRequestException('Invalid X-EXTERNAL-ID override: already used today (SNAP requires it unique per day).');
+        }
+
+        return $overrides + ['X-EXTERNAL-ID' => $id];
     }
 
     protected function assertMandatoryConfig(): void

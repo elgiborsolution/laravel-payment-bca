@@ -83,7 +83,7 @@ $status = Bca::paymentStatus([
 ]);
 ```
 
-All transaction calls accept an optional second argument to override headers (e.g. provide your own `X-EXTERNAL-ID`). The package auto-generates a numeric `X-EXTERNAL-ID` (<=36 chars), and always sends `CHANNEL-ID`, `X-PARTNER-ID`, and optional `ORIGIN`.
+All transaction calls accept an optional second argument to override headers (e.g. provide your own `X-EXTERNAL-ID`). A caller-supplied `X-EXTERNAL-ID` must be a numeric string of 1-36 digits and not reused the same day (Asia/Jakarta, tracked in the app cache); anything else throws `BcaRequestException` before any request is sent. The package auto-generates a numeric `X-EXTERNAL-ID` (<=36 chars), and always sends `CHANNEL-ID`, `X-PARTNER-ID`, and optional `ORIGIN`.
 
 ## Endpoints (fixed)
 
@@ -123,7 +123,8 @@ All transaction calls accept an optional second argument to override headers (e.
   "Payment status result is available only if the payment flag transaction has been made", which is why a
   timed-out payment must be checked with `paymentStatus()` instead of resent.
 - Inquiry Status version: BCA enables `/openapi/v1.0/transfer-va/status` or `/openapi/v2.0/transfer-va/status` per partnership (current BCA docs list v2.0). Set `BCA_STATUS_PATH` (config `bca.status_path`) to the one in your BCA onboarding letter; default is v1.0. Any other value is rejected.
-- Outbound calls always use `timeout` / `connect_timeout`.
+- Outbound calls always use `timeout` / `connect_timeout`. A connection error or timeout on the token call raises
+  `BcaRequestException` with `retryable = true` (no transaction was sent).
 - Logs contain only path, response code/message, external id and client id — never the client secret,
   private key, access token or signatures.
 - This package has **no HTTP routes** (no app-facing endpoints, no permissions, no inbound callbacks).
