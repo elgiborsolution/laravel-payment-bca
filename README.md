@@ -2,6 +2,8 @@
 
 Laravel 12/13 / PHP 8.2+ package for **BCA OpenAPI Virtual Account** (bill presentment + payment flag + optional payment status). Namespace: `ESolution\BCAPayment`.
 
+See [AGENTS.md](AGENTS.md) for a compact API / invariants reference.
+
 ## Installation
 
 ```bash
