@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.4.0] - 2026-12-26
+
+### Added
+- `php artisan bca:install` publishes `config/bca.php` (kept unless `--force`) and prints the next steps.
+- `UPGRADE.md` (upgrade notes moved out of the README), PHPStan level 5 (baseline), money lint, README lint,
+  dependabot, CODEOWNERS; CI runs PHP 8.3/8.4 × Laravel 12/13.
+
+### Changed
+- Requires PHP ^8.3 (PHP 8.2 apps stay on 2.3) and `elgibor-solution/laravel-support` ^1.0.
+
 ## [2.3.0] - 2026-12-26
 
 ### Added

@@ -30,5 +30,9 @@ class BcaServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__ . '/../config/bca-openapi.php' => config_path('bca.php'),
         ], 'bca-config');
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([Console\InstallCommand::class]);
+        }
     }
 }
