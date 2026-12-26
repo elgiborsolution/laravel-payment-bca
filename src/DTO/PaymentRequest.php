@@ -3,10 +3,13 @@
 namespace ESolution\BCAPayment\DTO;
 
 use Carbon\Carbon;
+use ESolution\BCAPayment\DTO\Concerns\NormalizesPartnerServiceId;
 use ESolution\BCAPayment\Exceptions\BcaException;
 
 class PaymentRequest
 {
+    use NormalizesPartnerServiceId;
+
     public static function from(array $payload): array
     {
         $partnerServiceId = self::normalizePartnerServiceId($payload['partnerServiceId'] ?? '');
@@ -76,12 +79,5 @@ class PaymentRequest
         ];
 
         return $data;
-    }
-
-    protected static function normalizePartnerServiceId(string $partnerServiceId): string
-    {
-        $trimmed = substr($partnerServiceId, -8);
-
-        return str_pad($trimmed, 8, ' ', STR_PAD_LEFT);
     }
 }
