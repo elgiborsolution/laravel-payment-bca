@@ -124,6 +124,32 @@ class BcaFakeTest extends TestCase
         $this->assertSame('2002400', Bca::inquiry($this->inquiry())['responseCode']);
     }
 
+    public function test_fake_refuses_to_run_outside_tests(): void
+    {
+        $this->app['env'] = 'production';
+
+        try {
+            $this->expectException(\LogicException::class);
+            BcaFake::fake();
+        } finally {
+            $this->app['env'] = 'testing';
+        }
+    }
+
+    public function test_fake_rejects_a_wrong_client_key_or_partner_id(): void
+    {
+        BcaFake::fake();
+
+        foreach ([['client_id' => 'someone-else'], ['partner_id' => '99999']] as $config) {
+            try {
+                Bca::withConfig($config)->inquiry($this->inquiry());
+                $this->fail('Expected rejection.');
+            } catch (BcaRequestException $e) {
+                $this->assertSame(401, $e->httpStatus);
+            }
+        }
+    }
+
     public function test_validation_error_sends_nothing(): void
     {
         $fake = BcaFake::fake();

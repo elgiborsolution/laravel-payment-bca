@@ -9,7 +9,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   with generated test secrets and stubs the BCA token, inquiry, payment and status endpoints with `Http::fake()`
   (SNAP success shapes, request ids echoed), verifying the real RSA token signature and HMAC transaction signature.
   `failNext($endpoint, $status|ConnectionException)` queues failures; `assertInquirySent()`, `assertPaymentSent()`,
-  `assertStatusChecked()`, `assertPaymentSentTimes()`, `assertNothingSent()`. Never active unless called.
+  `assertStatusChecked()`, `assertPaymentSentTimes()`, `assertNothingSent()`. Never active unless called; throws
+  `LogicException` outside the `testing` environment. Also checks `X-CLIENT-KEY` (token) and `X-PARTNER-ID` (transactions).
 
 ### Changed
 - An HTTP 5xx response to `payment()` now sets `BcaRequestException::$outcomeUnknown = true` (BCA may have booked

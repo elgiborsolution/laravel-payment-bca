@@ -4,6 +4,7 @@ namespace ESolution\BCAPayment\Testing;
 
 use Closure;
 use ESolution\BCAPayment\BcaManager;
+use ESolution\BCAPayment\Facades\Bca;
 use ESolution\BCAPayment\Support\Signature\SymmetricSignature;
 use ESolution\BCAPayment\Support\ValueObjects\BcaConfig;
 use Illuminate\Http\Client\ConnectionException;
@@ -38,6 +39,10 @@ final class BcaFake
      */
     public static function fake(array $overrides = []): static
     {
+        if (! app()->runningUnitTests() && ! app()->environment('testing')) {
+            throw new \LogicException('BcaFake can only be used in tests.');
+        }
+
         $defaults = [
             'client_id' => 'test-client-id',
             'client_secret' => Str::random(32),
@@ -54,6 +59,7 @@ final class BcaFake
             config(['bca.private_key' => $pem]);
         }
         app()->forgetInstance(BcaManager::class); // singleton must pick up the test config
+        Bca::clearResolvedInstance('bca');
 
         $fake = new self($overrides);
         $fake->baseUrl = BcaConfig::fromArray(config('bca'))->resolveBaseUrl();
@@ -148,12 +154,13 @@ final class BcaFake
         // Verify the real SNAP signatures, like BCA does.
         if ($endpoint === 'token') {
             $public = openssl_pkey_get_details(openssl_pkey_get_private((string) config('bca.private_key')))['key'];
-            $ok = openssl_verify($r->header('X-CLIENT-KEY')[0].'|'.$r->header('X-TIMESTAMP')[0], base64_decode($r->header('X-SIGNATURE')[0]), $public, OPENSSL_ALGO_SHA256) === 1;
+            $ok = ($r->header('X-CLIENT-KEY')[0] ?? null) === (string) config('bca.client_id') && openssl_verify($r->header('X-CLIENT-KEY')[0].'|'.$r->header('X-TIMESTAMP')[0], base64_decode($r->header('X-SIGNATURE')[0]), $public, OPENSSL_ALGO_SHA256) === 1;
         } else {
             $token = Str::after($r->header('Authorization')[0] ?? '', 'Bearer ');
             $path = (string) parse_url($r->url(), PHP_URL_PATH);
             $expected = SymmetricSignature::sign((string) config('bca.client_secret'), 'POST:'.$path.':'.$token.':'.strtolower(hash('sha256', $r->body())).':'.$r->header('X-TIMESTAMP')[0]);
-            $ok = hash_equals($expected, $r->header('X-SIGNATURE')[0] ?? '');
+            $ok = hash_equals($expected, $r->header('X-SIGNATURE')[0] ?? '')
+                && ($r->header('X-PARTNER-ID')[0] ?? null) === (string) config('bca.partner_id');
         }
         if (! $ok) {
             return Http::response(['responseCode' => '401'.$service.'00', 'responseMessage' => 'Unauthorized. Signature'], 401);

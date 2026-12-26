@@ -78,8 +78,9 @@ There is no payment-to-accounting bridge package (company decision). Apps write 
 - `BcaFake::fake(array $overrides = []): static` — fills blank `bca.client_id|client_secret|private_key|channel_id|partner_id`
   with generated test values (existing values kept), rebuilds the `BcaManager` singleton, and stubs
   `{base_url}/openapi/v1.0/access-token/b2b`, `/transfer-va/inquiry`, `/transfer-va/payment`, `/openapi/v*.0/transfer-va/status`
-  via `Http::fake()` (merged with the app's own stubs; base URL resolved from config, so `withBaseUrl()` hosts are not stubbed).
-  It verifies the RSA token signature and HMAC transaction signature (bad signature → 401 `401<svc>00`) and returns SNAP
+  via `Http::fake()` (merged with the app's own stubs; base URL resolved from config, so `withBaseUrl()`/runtime hosts are not stubbed:
+  call `Http::preventStrayRequests()` so such a call fails instead of hitting the network). Throws `LogicException` outside the `testing` environment.
+  It verifies the RSA token signature + `X-CLIENT-KEY` = `bca.client_id`, and the HMAC transaction signature + `X-PARTNER-ID` = `bca.partner_id` (mismatch → 401 `401<svc>00`) and returns SNAP
   success bodies (`2007300` token, `2002400` inquiry, `2002500` payment, `2002600` status, `virtualAccountData` echoing request ids).
   `$overrides[endpoint]`: array merged into the success body, or a Response/closure used as-is (endpoints: `token`, `inquiry`, `payment`, `status`).
 - `failNext(string $endpoint, int|\Throwable $failure = 500): self` — next call returns that HTTP status with a SNAP error body
@@ -102,7 +103,7 @@ public function test_checkout_flags_bca_payment(): void
 }
 ```
 
-Call `fake()` once per test (Http stubs are matched first-registered-first) and queue failures on the returned instance.
+Call `fake()` once per test and before any catch-all `Http::fake()` / `Http::fake(['*' => ...])` of your own: stubs are matched first-registered-first, so an earlier catch-all answers the BCA calls instead of the fake. Queue failures on the returned instance.
 Use the `array` cache store in tests and `Cache::flush()` between tests (token and external-id state are cached).
 No callback builder: the package has no inbound routes.
 

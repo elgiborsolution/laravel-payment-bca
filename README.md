@@ -174,7 +174,9 @@ public function test_checkout_flags_bca_payment(): void
 
 Other helpers: `assertInquirySent()`, `assertStatusChecked()`, `assertPaymentSentTimes(1)`, `assertNothingSent()`;
 `BcaFake::fake(['payment' => ['virtualAccountData' => ['paymentFlagStatus' => '01']]])` overrides a response.
-Use the `array` cache store in tests. See AGENTS.md "Testing in apps" for details.
+Call `BcaFake::fake()` once per test, before any catch-all `Http::fake()` of your own (an earlier catch-all wins).
+Only the configured base URL is stubbed (not `withBaseUrl()` hosts): add `Http::preventStrayRequests()`.
+`fake()` throws outside the `testing` environment. Use the `array` cache store in tests. See AGENTS.md "Testing in apps" for details.
 
 ### This package
 
