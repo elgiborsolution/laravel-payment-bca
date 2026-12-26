@@ -14,6 +14,7 @@ use ESolution\BCAPayment\Support\Http\RequestNormalizer;
 use ESolution\BCAPayment\Support\Signature\SymmetricSignature;
 use ESolution\BCAPayment\Support\ValueObjects\BcaConfig;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class VaClient extends BaseClient implements BcaClientInterface
@@ -73,6 +74,7 @@ class VaClient extends BaseClient implements BcaClientInterface
     protected function sendTransaction(string $method, string $path, array $payload, array $headersOverride = [], array $query = [], bool $idempotent = false): array
     {
         $this->assertMandatoryConfig();
+        $headersOverride = $this->validateExternalIdOverride($headersOverride);
 
         $timestamp = Carbon::now()->format('Y-m-d\TH:i:sP');
         $relativeUrl = RequestNormalizer::relativeUrl($path, $query);
@@ -95,15 +97,25 @@ class VaClient extends BaseClient implements BcaClientInterface
             });
         }
 
+        // Reserve a caller-supplied id only now, so a token/validation failure does not burn it for the day.
+        $reservation = isset($headersOverride['X-EXTERNAL-ID']) ? $this->reserveExternalId($headersOverride['X-EXTERNAL-ID']) : null;
+
         try {
             $response = $request->send(strtoupper($method), $this->absoluteUrl($relativeUrl));
         } catch (ConnectionException $e) {
+            // The request may have reached BCA: keep the reservation.
             $this->logFailure($path, null, 'connection error', $headers['X-EXTERNAL-ID'] ?? null);
 
             throw new BcaRequestException(
                 'BCA OpenAPI request outcome unknown (connection error/timeout). Query payment status before resending.',
                 null, null, null, null, false, ['path' => $path], outcomeUnknown: true
             );
+        } catch (\Throwable $e) {
+            // Failed while building the request, before it left: the id is still unused.
+            if ($reservation) {
+                Cache::forget($reservation);
+            }
+            throw $e;
         }
 
         $body = $response->json() ?? [];
@@ -132,7 +144,8 @@ class VaClient extends BaseClient implements BcaClientInterface
 
     protected function buildHeaders(string $signature, string $timestamp, string $accessToken, array $overrides): array
     {
-        $externalId = $this->normalizeExternalId($overrides['X-EXTERNAL-ID'] ?? null);
+        $externalId = $overrides['X-EXTERNAL-ID'] ?? ExternalId::generateNumeric36();
+        unset($overrides['X-EXTERNAL-ID']);
         $headers = [
             'Authorization' => 'Bearer ' . $accessToken,
             'Content-Type' => 'application/json',
@@ -162,12 +175,45 @@ class VaClient extends BaseClient implements BcaClientInterface
         return $headers;
     }
 
-    protected function normalizeExternalId(?string $externalId): string
+    /**
+     * Validates a caller-supplied X-EXTERNAL-ID (any header-name case) before anything is sent.
+     * SNAP: numeric string, max 36 chars, unique in the same day. Returns overrides with one canonical key.
+     */
+    protected function validateExternalIdOverride(array $overrides): array
     {
-        $externalId = $externalId ?? ExternalId::generateNumeric36();
-        $sanitized = substr(preg_replace('/\D/', '', $externalId), 0, 36);
+        $id = null;
+        foreach ($overrides as $key => $value) {
+            if (strtoupper((string) $key) === 'X-EXTERNAL-ID') {
+                $id = $value;
+                unset($overrides[$key]);
+            }
+        }
+        if ($id === null) {
+            return $overrides;
+        }
 
-        return $sanitized !== '' ? $sanitized : ExternalId::generateNumeric36();
+        if (! is_string($id) || ! preg_match('/^\d{1,36}$/D', $id)) {
+            throw new BcaRequestException('Invalid X-EXTERNAL-ID override: must be a numeric string of 1-36 digits.');
+        }
+
+        return $overrides + ['X-EXTERNAL-ID' => $id];
+    }
+
+    /** Claims the id for today (Asia/Jakarta) in the app cache; returns the cache key. */
+    protected function reserveExternalId(string $id): string
+    {
+        $store = config('cache.stores.'.config('cache.default').'.driver');
+        if (app()->isProduction() && in_array($store, ['array', 'file'], true)) {
+            Log::warning('BCA X-EXTERNAL-ID same-day check uses a non-shared cache store; use redis/database/memcached across workers.', ['store' => $store]);
+        }
+
+        $day = Carbon::now('Asia/Jakarta');
+        $key = sprintf('bca:openapi:external-id:%s:%s:%s', $this->config->partnerId(), $day->format('Ymd'), $id);
+        if (! Cache::add($key, true, $day->copy()->endOfDay())) {
+            throw new BcaRequestException('Invalid X-EXTERNAL-ID override: already used today (SNAP requires it unique per day).');
+        }
+
+        return $key;
     }
 
     protected function assertMandatoryConfig(): void

@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.0] - 2026-12-26
+
+### Changed
+- **Behaviour change:** an invalid `X-EXTERNAL-ID` override now throws instead of being silently stripped to
+  its digits. See README "Upgrading → To 2.2".
+
+### Fixed
+- A caller-supplied `X-EXTERNAL-ID` header override was sent without validation. It must now be a numeric
+  string of 1-36 digits, not reused the same day (in any header-name case); otherwise `BcaRequestException`
+  is thrown before any request (token or transaction) is sent. The id is claimed for the day only right before the
+  transaction request is sent, so a token failure does not burn it; it stays claimed when the outcome is unknown.
+  A warning is logged in production when the cache store is `array`/`file` (same-day check not shared across workers).
+- A connection error or timeout on the access-token call escaped as a raw `ConnectionException`; it now raises
+  `BcaRequestException` with `retryable = true`.
+
 ## [2.1.0] - 2026-12-25
 
 ### Added
