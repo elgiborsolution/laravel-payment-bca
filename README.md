@@ -19,7 +19,7 @@ Config lives at `config/bca.php` (aliased to `config/bca-openapi.php`). Keys:
 - `client_id`, `client_secret`, `private_key` (PEM)
 - `channel_id`, `partner_id`, optional `origin`
 - `timeout`, `connect_timeout`, `retry_times` (total attempts), `retry_sleep_ms` — retries apply only to token, inquiry and payment-status calls, never to payment
-- `token_cache_ttl_seconds` (default 900), `retry_on_codes` (default `5002600,5002601,5042600` for payment status retry; BCA documents `5002601` "Please retry the process again" and `5042600` Timeout for Inquiry Status)
+- `token_cache_ttl_seconds` (default 900), `retry_on_codes` (default `5002600,5002601,5042600`: marks a failed inquiry/status `BcaRequestException` as `retryable`, no automatic retry; BCA documents `5002601` "Please retry the process again" and `5042600` Timeout for Inquiry Status)
 - `debug` toggles staging base URL
 
 Environment example:

@@ -24,7 +24,11 @@ php artisan vendor:publish --tag=bca-config   # publishes config/bca.php
   - `paymentStatus(array $payload, array $headersOverride = []): array` — inquiry status (`status_path`, v1.0 or v2.0).
   - `withConfig(array $config): BcaClientInterface`, `withBaseUrl(string $url): BcaClientInterface` — per-call client.
   - `config(array)` / `setDefaultConfig(array)` / `setDebug(bool)` — mutate the default config of the manager.
-- Payloads are passed through as BCA SNAP JSON (e.g. `amount` = `['value' => '10000.00', 'currency' => 'IDR']`); responses are the decoded BCA JSON array.
+- Payloads are BCA SNAP JSON, normalized by `src/DTO/{Inquiry,Payment,PaymentStatus}Request::from()` before sending (extra keys are kept):
+  - Required fields are checked and a missing one throws `BcaException` (no HTTP call): inquiry `customerNo` (<= 18 chars), `virtualAccountNo`, `channelCode`, `amount.value`, `inquiryRequestId`; payment `customerNo` (<= 18), `virtualAccountNo`, `virtualAccountName`, `paymentRequestId`, `channelCode`, `flagAdvise` (`N`/`Y`, upper-cased), `paidAmount.value`, `totalAmount.value`; status `customerNo` (<= 18), `virtualAccountNo`, `inquiryRequestId`.
+  - `partnerServiceId` is cut to its last 8 chars and left-padded with spaces to 8 (so an empty value becomes 8 spaces and is not rejected).
+  - Amount values are cast to string; currency defaults to `IDR`. `trxDateInit` / `trxDateTime` default to now (ISO 8601). Status `paymentRequestId` defaults to `inquiryRequestId`.
+- Responses are the decoded BCA JSON array.
 - Exceptions (`ESolution\BCAPayment\Exceptions\`): `BcaException` (base, `context()`), `BcaRequestException`
   (`httpStatus`, `responseCode`, `responseMessage`, `responseBody`, `retryable`, `outcomeUnknown`), `BcaSignatureException` (bad private key / signing failed).
 - Header override: the optional second argument overrides request headers. A caller `X-EXTERNAL-ID` must be 1-36 digits and unused today (Asia/Jakarta), else `BcaRequestException` before anything is sent.
@@ -38,9 +42,9 @@ php artisan vendor:publish --tag=bca-config   # publishes config/bca.php
 | `client_id`, `client_secret`, `private_key` | OAuth client, HMAC secret, RSA PEM for token signature |
 | `channel_id`, `partner_id`, `origin` | Sent as `CHANNEL-ID`, `X-PARTNER-ID`, `ORIGIN` |
 | `timeout`, `connect_timeout` | Outbound HTTP timeouts (seconds) |
-| `retry_times`, `retry_sleep_ms` | Total attempts / backoff for token, inquiry, status only (never payment) |
+| `retry_times`, `retry_sleep_ms` | Total attempts / backoff for token, inquiry, status, only on connection errors / HTTP 5xx (never payment) |
 | `token_cache_ttl_seconds` | Token cache TTL (default 900) |
-| `retry_on_codes` | BCA response codes treated as retryable for payment status |
+| `retry_on_codes` | BCA response codes that set `BcaRequestException::$retryable = true` on inquiry / status failures (never payment). Flag only: nothing is retried automatically on these codes |
 | `debug` | Use staging base URL |
 | `status_path` | `/openapi/v1.0/transfer-va/status` (default) or `/openapi/v2.0/transfer-va/status`; anything else throws |
 
@@ -92,7 +96,7 @@ Use the `array` cache store in tests and `Cache::flush()` between tests (token a
 
 ## Working on this repo
 
-- `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`.
+- `composer install`, then `composer test` (PHPUnit + Orchestra Testbench), `composer validate --strict`, `composer audit`.
 - Tests: `tests/Feature/*`, base `tests/TestCase.php`.
 - CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12 and PHP 8.4 / Laravel 13.
 - Versioning: SemVer, tags without prefix (e.g. `2.2.0`). Every change gets a `CHANGELOG.md` entry (Keep a Changelog). Breaking change = next major + README "Upgrading".
